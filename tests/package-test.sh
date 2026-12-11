@@ -54,8 +54,9 @@ t "system user navidrome" getent passwd navidrome
 t "the package generated navidrome.service and enabled it" bash -c "[ -f /etc/systemd/system/navidrome.service ] && systemctl is-enabled --quiet navidrome"
 sudo systemctl start navidrome   # (its postinst enables the service on a first install; it does not start it)
 t "service active" bash -c "for _ in \$(seq 30); do systemctl is-active --quiet navidrome && exit 0; sleep 1; done; exit 1"
-t "runs as navidrome, not root" bash -c "[ \"\$(ps -o user= -p \$(systemctl show -P MainPID navidrome))\" = navidrome ]"
-t "with /etc/navidrome/navidrome.toml" bash -c "tr '\0' ' ' < /proc/\$(systemctl show -P MainPID navidrome)/cmdline | grep -q -- '-c /etc/navidrome/navidrome.toml'"
+# (read from the running process, retried: right after start Navidrome may still be restarting)
+t "runs as navidrome, not root" bash -c "u=\$(id -u navidrome); for _ in \$(seq 30); do p=\$(systemctl show -P MainPID navidrome); [ \"\$p\" != 0 ] && [ \"\$(awk '/^Uid:/ { print \$2 }' /proc/\$p/status 2>/dev/null)\" = \"\$u\" ] && exit 0; sleep 1; done; exit 1"
+t "with /etc/navidrome/navidrome.toml" bash -c "for _ in \$(seq 30); do p=\$(systemctl show -P MainPID navidrome); [ \"\$p\" != 0 ] && tr '\0' ' ' < /proc/\$p/cmdline 2>/dev/null | grep -q -- '-c /etc/navidrome/navidrome.toml' && exit 0; sleep 1; done; exit 1"
 t "web interface answers on 4533" nd_up
 t "  on all addresses (upstream's default)" bash -c "ss -Hlnt | awk '{print \$4}' | grep -qE '^(0\.0\.0\.0|\*|\[::\]):4533\$'"
 
