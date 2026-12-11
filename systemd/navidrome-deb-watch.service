@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds a new Navidrome release when one appears (watch-navidrome-releases.sh). Never
+# publishes. A systemd *user* unit for the account that builds; see the README ("Releasing a
+# new version"). Edit the path if the kit is not in ~/navidrome-deb.
+[Unit]
+Description=Fetch and check new Navidrome releases, build navidrome-nginx (no publishing)
+# No network ordering: a user instance has no network-online.target, and the daily timer
+# runs long after boot. A run without network fails at the release lookup, records nothing and
+# is repeated by the next run.
+
+[Service]
+Type=oneshot
+# --min-age 72: a release is built once it is three days old, so that a quick fix release can
+# replace a broken one first.
+ExecStart=%h/navidrome-deb/watch-navidrome-releases.sh --min-age 72
+# A build takes a minute or two (download, checks, Lintian).
+TimeoutStartSec=infinity
+Nice=10
+IOSchedulingClass=idle

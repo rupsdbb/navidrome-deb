@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null || true
+fi
+site_is_ours() {
+    [ -f /etc/nginx/sites-available/navidrome ] &&
+        head -n 1 /etc/nginx/sites-available/navidrome | grep -qF '# Written by navidrome-nginx (navidrome-nginx package)'
+}
+case "$1" in
+    remove)
+        deb-systemd-helper mask navidrome-tls-renew.timer >/dev/null || true
+        # The tool is gone: an enabled site stays as it is (nginx keeps serving it) until purge.
+        ;;
+    purge)
+        deb-systemd-helper purge navidrome-tls-renew.timer >/dev/null || true
+        deb-systemd-helper unmask navidrome-tls-renew.timer >/dev/null || true
+        # setup-tls --timer enables it with systemctl (deb-systemd-helper only works under dpkg).
+        rm -f /etc/systemd/system/timers.target.wants/navidrome-tls-renew.timer
+        # Certificates made by navidrome-nginx setup-tls (never ones you put there yourself).
+        if [ -f /etc/navidrome-nginx/tls/.issued-by-navidrome-nginx ]; then
+            rm -f /etc/navidrome-nginx/tls/fullchain.pem /etc/navidrome-nginx/tls/privkey.pem \
+                /etc/navidrome-nginx/tls/renew.env /etc/navidrome-nginx/tls/.issued-by-navidrome-nginx \
+                /etc/navidrome-nginx/tls/.prev-cert /etc/navidrome-nginx/tls/.prev-key
+            rmdir /etc/navidrome-nginx/tls 2>/dev/null || true
+        fi
+        # The nginx site, only if this package's tool wrote it.
+        if site_is_ours; then
+            if [ -L /etc/nginx/sites-enabled/navidrome ]; then
+                rm -f /etc/nginx/sites-enabled/navidrome
+                if nginx -t >/dev/null 2>&1; then
+                    invoke-rc.d nginx reload || true
+                fi
+            fi
+            rm -f /etc/nginx/sites-available/navidrome
+        fi
+        rm -f /etc/navidrome-nginx/nginx.env
+        rmdir /etc/navidrome-nginx 2>/dev/null || true ;;
+esac
+exit 0

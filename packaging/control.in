@@ -1,0 +1,18 @@
+Package: navidrome-nginx
+Version: @NGX_VERSION@
+Section: web
+Priority: optional
+Architecture: all
+Installed-Size: @INSTALLED_SIZE@
+Depends: navidrome, nginx, openssl
+Maintainer: @MAINTAINER@
+Description: nginx HTTPS site for the Navidrome music server
+ An nginx site that serves Navidrome (web interface, Subsonic API for music
+ apps, music streams) over HTTPS, and navidrome-nginx, the tool that writes and
+ enables it from a small settings file, checks the certificate against the
+ site's name, and refuses any change nginx would reject. It can also issue the
+ certificate from a CA of your own (e.g. mkcert's) and renew it with a daily
+ timer.
+ .
+ Streams and the web player's live updates pass through unbuffered. The site
+ stays disabled until it is set up.

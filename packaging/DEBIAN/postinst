@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+
+if [ "$1" = configure ]; then
+    # The settings file is the administrator's: written once, never replaced; dpkg does not
+    # track it, so upgrades never prompt about it. Root only: setup-tls records the CA key's
+    # path in tls/renew.env below it.
+    install -d -o root -g root -m 0750 /etc/navidrome-nginx
+    if [ ! -e /etc/navidrome-nginx/nginx.env ]; then
+        install -o root -g root -m 0644 /usr/share/navidrome-nginx/nginx.env /etc/navidrome-nginx/nginx.env
+    fi
+    # An enabled site gets the new template; a failure only warns.
+    navidrome-nginx refresh || true
+fi
+
+if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
+    # "apt remove" masks the timer (postrm); a later installation takes the mask away again.
+    deb-systemd-helper unmask navidrome-tls-renew.timer >/dev/null || true
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null || true
+    fi
+    # Known to systemd only; navidrome-nginx setup-tls --timer enables it.
+    deb-systemd-helper update-state navidrome-tls-renew.timer >/dev/null || true
+fi
+
+if [ "$1" = configure ] && [ -z "$2" ]; then
+    echo "navidrome-nginx: the HTTPS site is off until you set it up: navidrome-nginx setup-tls --name <name> --ca <CA.pem> --ca-key <CA-key.pem>, or set SERVER_NAME and a certificate in /etc/navidrome-nginx/nginx.env and run navidrome-nginx enable" >&2
+fi
+exit 0
