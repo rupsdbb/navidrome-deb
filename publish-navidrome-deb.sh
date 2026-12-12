@@ -18,10 +18,9 @@
 #                     removed files are deleted only after the new indexes are published
 #   --keyring FILE    apt keyring of this repository (default /etc/apt/keyrings/navidrome-archive-keyring.gpg)
 #   --unchecked       also accept a .deb without its .sha256 file. build-navidrome-deb.sh writes
-#                     that file only after its checks passed (Navidrome's .deb: checksums,
-#                     GitHub's digest, review gate; navidrome-nginx: Lintian unless built with
-#                     --no-lintian), so by default only packages that passed them (copied
-#                     together with that file) are published
+#                     that file only after its checks passed (smoke test, and Lintian unless
+#                     built with --no-lintian), so by default only packages that passed them
+#                     (copied together with that file) are published
 #
 #   --init            set up the repository first (idempotent):
 #                       - create the pool/ and dists/ layout
@@ -42,7 +41,7 @@
 # new Release file has been signed and verified against apt's keyring for this repository.
 # It also refuses a repository in which the newest version of a package depends on (or
 # recommends) a package of this repository in a version the repository does not have
-# (navidrome-nginx depends on navidrome: publish navidrome too).
+# (none do today: kept for packages added later).
 # Only one publish runs at a time per repository. A warning is printed when the signing key
 # (or the subkey that signs) expires within 180 days.
 set -euo pipefail
@@ -208,8 +207,8 @@ for deb in "${DEBS[@]}"; do
     echo "warning: $deb has no .sha256 file: publishing it unchecked (--unchecked)" >&2
   else
     die "$deb has no $(basename "$deb").sha256 next to it. build-navidrome-deb.sh writes that file
-  only after its checks passed (checksums and review gate; Lintian unless --no-lintian), so
-  this package has not passed them (out/.incoming holds the packages of failed builds) or was copied without
+  only after its checks passed (smoke test, Lintian unless --no-lintian), so this package
+  has not passed them (out/.incoming holds the packages of failed builds) or was copied without
   it: copy the .sha256 along, or pass --unchecked to publish it anyway."
   fi
   name=${pkg}_${ver#*:}_$arch.deb
@@ -221,9 +220,8 @@ for deb in "${DEBS[@]}"; do
       echo "already in pool (identical): $name"; continue
     fi
     [ "$REPLACE" = 1 ] || die "$name is already in the pool with different content.
-  Navidrome's own .deb never changes under a published version; for navidrome-nginx, build in
-  the workspace that built the published one (its version then moves on), or pass --replace if
-  no client has installed the old file yet (apt rejects a changed file under an unchanged version)."
+  Bump the Debian revision (build-navidrome-deb.sh --revision N), or pass --replace if no client
+  has installed the old file yet (apt rejects a changed file under an unchanged version)."
     echo "replacing in pool: $name"
   else
     echo "adding to pool: $name"
@@ -287,7 +285,7 @@ for arch in $ARCHES; do
   printf '%-6s %s\n' "$arch" "$(awk '/^Package:/{p=$2} /^Version:/{print p"="$2}' "$D/$COMPONENT/binary-$arch/Packages" | paste -sd' ')"
 done
 # The newest version of every package must find each package of this repository it depends
-# on or recommends in a version that satisfies it (navidrome-nginx -> navidrome).
+# on or recommends in a version that satisfies it (none do today; kept for packages added later).
 for arch in $ARCHES; do
   python3 -I - "$D/$COMPONENT/binary-$arch/Packages" "$arch" <<'PYEOF' || die "refusing to publish (see above)"
 import functools, re, subprocess, sys
@@ -336,7 +334,7 @@ apt-ftparchive \
   -o APT::FTPArchive::Release::Codename="$DIST" \
   -o APT::FTPArchive::Release::Architectures="$ARCHES" \
   -o APT::FTPArchive::Release::Components="$COMPONENT" \
-  -o APT::FTPArchive::Release::Description="Navidrome and navidrome-nginx for Debian" \
+  -o APT::FTPArchive::Release::Description="Navidrome packages for Debian" \
   -o APT::FTPArchive::Release::Acquire-By-Hash=yes \
   release "$D" > "$WORK/Release"
 mv "$WORK/Release" "$D/Release"
@@ -405,7 +403,7 @@ if [ "$INIT" = 1 ]; then
 
 Repository ready (local file:// repository: no web server needed). To install on this machine:
   sudo cp $REPO/navidrome.sources /etc/apt/sources.list.d/
-  sudo apt update && sudo apt install navidrome navidrome-nginx
+  sudo apt update && sudo apt install --no-install-recommends navidrome
 For other machines, serve $(dirname "$REPO") over HTTP and run --init again with an http:// --url.
 EOM
     exit 0
@@ -418,6 +416,6 @@ On each client:
   sudo install -d /etc/apt/keyrings
   curl -fsSL $URL/$KEYFILE | sudo tee $APT_KEYRING >/dev/null
   curl -fsSL $URL/navidrome.sources | sudo tee /etc/apt/sources.list.d/navidrome.sources >/dev/null
-  sudo apt update && sudo apt install navidrome navidrome-nginx
+  sudo apt update && sudo apt install --no-install-recommends navidrome
 EOM
 fi

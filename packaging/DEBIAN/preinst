@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+# Upgrading from Navidrome's own .deb (versions without a Debian revision): it lists
+# /etc/navidrome/navidrome.toml and its marker /var/lib/navidrome/.package as conffiles. dpkg
+# would keep both as obsolete conffiles of this package if they were on disk during the
+# unpack, so they are moved away first: the marker is removed, navidrome.toml is set aside
+# and put back unchanged by postinst (and by postrm if the upgrade is aborted), as this
+# package's settings file that dpkg does not track.
+if [ "$1" = upgrade ] && [ -n "$2" ] && ! echo "$2" | grep -q -- '-'; then
+    rm -f /var/lib/navidrome/.package
+    if [ -f /etc/navidrome/navidrome.toml ] && [ ! -e /etc/navidrome/navidrome.toml.dpkg-upstream ]; then
+        mv /etc/navidrome/navidrome.toml /etc/navidrome/navidrome.toml.dpkg-upstream
+    fi
+fi
+exit 0

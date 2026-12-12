@@ -1,0 +1,19 @@
+# Navidrome's settings (https://www.navidrome.org/docs/usage/configuration-options/).
+# Written on the first installation of the navidrome package and never changed by it
+# afterwards. Restart the service after a change:
+#   systemctl restart navidrome
+# Any setting can also be given as an ND_* variable in /etc/default/navidrome, which takes
+# precedence (e.g. ND_PORT=4600).
+
+# Database, cache and artwork. A folder other than /var/lib/navidrome also needs a systemd
+# drop-in that makes it writable (see /usr/share/doc/navidrome/README.Debian).
+DataFolder = "/var/lib/navidrome"
+
+# The music library, read only. Set it to where your music is.
+MusicFolder = "/var/lib/navidrome/music"
+
+# Where the web interface and the Subsonic API listen. Navidrome's default is every address
+# of this machine, so music apps on the network reach it on port 4533; behind the package's
+# nginx HTTPS site (navidrome-nginx), "127.0.0.1" is enough.
+#Address = "127.0.0.1"
+#Port = 4533

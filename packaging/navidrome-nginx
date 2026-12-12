@@ -3,13 +3,13 @@
 # Manage the nginx HTTPS site of Navidrome (web interface, Subsonic API, music streams).
 #
 #   navidrome-nginx enable    write /etc/nginx/sites-available/navidrome from
-#                             /etc/navidrome-nginx/nginx.env and enable it (again after a change)
+#                             /etc/navidrome/nginx.env and enable it (again after a change)
 #   navidrome-nginx disable   disable the site (the file stays)
 #   navidrome-nginx status    show whether it is enabled, its settings and the certificate
 #   navidrome-nginx setup-tls --ca CA.pem --ca-key CA-key.pem [--name NAME] [--timer] [--force]
 #                             issue a certificate for NAME (default: SERVER_NAME in
 #                             nginx.env) signed by an existing CA (e.g. mkcert's
-#                             rootCA.pem / rootCA-key.pem), store it in /etc/navidrome-nginx/tls
+#                             rootCA.pem / rootCA-key.pem), store it in /etc/navidrome/tls
 #                             and enable the site. --timer also enables the daily renewal
 #                             timer (off by default: then run renew yourself before expiry)
 #   navidrome-nginx renew [--force]
@@ -17,7 +17,7 @@
 #                             days (30), from the same CA (what navidrome-tls-renew.timer runs)
 #
 # The site forwards to Navidrome at the address and port it listens on: Address and Port in
-# /etc/navidrome/navidrome.toml, or ND_ADDRESS / ND_PORT in /etc/sysconfig/navidrome (the
+# /etc/navidrome/navidrome.toml, or ND_ADDRESS / ND_PORT in /etc/default/navidrome (the
 # service's environment file), which take precedence; Navidrome's defaults are 0.0.0.0 and
 # 4533. Address may also be a Unix socket (unix:/path). Run enable again after changing them.
 #
@@ -27,18 +27,18 @@
 set -euo pipefail
 shopt -u patsub_replacement 2>/dev/null || true   # "&" in a value must stay literal
 NAME=navidrome
-SETTINGS=/etc/navidrome-nginx/nginx.env
+SETTINGS=/etc/navidrome/nginx.env
 ND_CONFIG=/etc/navidrome/navidrome.toml
-ND_ENV=/etc/sysconfig/navidrome
-TEMPLATE=/usr/share/navidrome-nginx/nginx-site.conf.in
+ND_ENV=/etc/default/navidrome
+TEMPLATE=/usr/share/navidrome/nginx-site.conf.in
 SITE=/etc/nginx/sites-available/$NAME
 LINK=/etc/nginx/sites-enabled/$NAME
-MARK="# Written by navidrome-nginx (navidrome-nginx package)"
+MARK="# Written by navidrome-nginx (navidrome package)"
 QUIET=${NAVIDROME_NGINX_QUIET:-0}
 die() { echo "navidrome-nginx: $*" >&2; exit 1; }
 say() { [ "$QUIET" = 1 ] || echo "$*"; }
 usage() { awk 'NR > 2 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit "${1:-0}"; }
-TLS_DIR=/etc/navidrome-nginx/tls
+TLS_DIR=/etc/navidrome/tls
 RENEW_CONF=$TLS_DIR/renew.env
 ISSUED_MARK=$TLS_DIR/.issued-by-navidrome-nginx
 DEF_CERT=$TLS_DIR/fullchain.pem
@@ -57,14 +57,14 @@ nginx_reload() {
     else say "nginx is not running: the site takes effect when it starts"; fi
 }
 
-need_root() {  # the settings and keys in /etc/navidrome-nginx are readable by root only
+need_root() {  # the TLS keys and renewal settings in /etc/navidrome/tls are readable by root only
     [ "$(id -u)" = 0 ] || die "run as root: sudo navidrome-nginx ${CMD:-$1}"
 }
 
 load() {
     [ -r "$(dirname "$SETTINGS")" ] && [ -x "$(dirname "$SETTINGS")" ] \
         || die "cannot read $(dirname "$SETTINGS") (root only): run with sudo"
-    [ -f "$SETTINGS" ] || die "$SETTINGS is missing (reinstall the package, or copy /usr/share/navidrome-nginx/nginx.env)"
+    [ -f "$SETTINGS" ] || die "$SETTINGS is missing (reinstall the package, or copy /usr/share/navidrome/nginx.env)"
     SERVER_NAME=$(get "$SETTINGS" SERVER_NAME)
     [ -n "$SERVER_NAME" ] || die "SERVER_NAME in $SETTINGS is empty: set the host name clients use (or run setup-tls --name NAME)"
     [[ $SERVER_NAME =~ ^[A-Za-z0-9.-]+( [A-Za-z0-9.-]+)*$ ]] || die "bad SERVER_NAME '$SERVER_NAME'"

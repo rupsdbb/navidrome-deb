@@ -1,30 +1,85 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -e
+KEEP_DISABLED=0
+
+# The unit Navidrome's own .deb generates ("navidrome service install") in
+# /etc/systemd/system, where it would override this package's unit. Recognised only by
+# its exact generated lines: a unit an administrator wrote is never touched.
+GENERATED=/etc/systemd/system/navidrome.service
+generated_unit() {
+    [ -f "$GENERATED" ] && [ ! -L "$GENERATED" ] &&
+        grep -qx 'Description=Your Personal Streaming Service' "$GENERATED" &&
+        grep -q '^ExecStart=/usr/bin/navidrome "service" "execute"' "$GENERATED"
+}
 
 if [ "$1" = configure ]; then
-    # The settings file is the administrator's: written once, never replaced; dpkg does not
-    # track it, so upgrades never prompt about it. Root only: setup-tls records the CA key's
-    # path in tls/renew.env below it.
-    install -d -o root -g root -m 0750 /etc/navidrome-nginx
-    if [ ! -e /etc/navidrome-nginx/nginx.env ]; then
-        install -o root -g root -m 0644 /usr/share/navidrome-nginx/nginx.env /etc/navidrome-nginx/nginx.env
+    if ! getent passwd navidrome >/dev/null 2>&1; then
+        adduser --system --group --home /var/lib/navidrome --no-create-home \
+            --disabled-login --disabled-password navidrome >/dev/null
     fi
-    # An enabled site gets the new template; a failure only warns.
+    # Created on the first installation; an existing directory (or mount) keeps its owner
+    # and mode.
+    if [ ! -e /var/lib/navidrome ]; then
+        install -d -o navidrome -g navidrome -m 0750 /var/lib/navidrome
+    fi
+    if [ ! -e /var/lib/navidrome/music ] && [ -z "$2" ]; then
+        install -d -o navidrome -g navidrome -m 0755 /var/lib/navidrome/music
+    fi
+    # The settings files are the administrator's: written once, never replaced; dpkg does
+    # not track them, so upgrades never prompt about them.
+    install -d -o root -g root -m 0755 /etc/navidrome
+    # Set aside by preinst when this package replaced Navidrome's own .deb: the same file, back.
+    if [ -f /etc/navidrome/navidrome.toml.dpkg-upstream ] && [ ! -e /etc/navidrome/navidrome.toml ]; then
+        mv /etc/navidrome/navidrome.toml.dpkg-upstream /etc/navidrome/navidrome.toml
+    fi
+    if [ ! -e /etc/navidrome/navidrome.toml ]; then
+        install -o root -g root -m 0644 /usr/share/navidrome/navidrome.toml /etc/navidrome/navidrome.toml
+    fi
+    if [ ! -e /etc/default/navidrome ]; then
+        install -o root -g root -m 0644 /usr/share/navidrome/navidrome.default /etc/default/navidrome
+    fi
+    if [ ! -e /etc/navidrome/nginx.env ]; then
+        install -o root -g root -m 0644 /usr/share/navidrome/nginx.env /etc/navidrome/nginx.env
+    fi
+
+    # Taking over from Navidrome's own package: its generated unit goes (keeping whether it
+    # was enabled), and so does the marker file its scripts use.
+    if generated_unit; then
+        if [ -L /etc/systemd/system/multi-user.target.wants/navidrome.service ]; then was=enabled; else was=disabled; fi
+        rm -f "$GENERATED" /etc/systemd/system/multi-user.target.wants/navidrome.service /var/lib/navidrome/.installed
+        echo "navidrome: replaced the unit Navidrome's own package generated in /etc/systemd/system (it was $was)" >&2
+        [ "$was" = enabled ] || KEEP_DISABLED=1
+    fi
+    # An enabled nginx site gets the new template; a failure only warns.
     navidrome-nginx refresh || true
 fi
 
 if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
-    # "apt remove" masks the timer (postrm); a later installation takes the mask away again.
+    # "apt remove" masks the units (postrm); a later installation takes the mask away again.
+    deb-systemd-helper unmask navidrome.service >/dev/null || true
     deb-systemd-helper unmask navidrome-tls-renew.timer >/dev/null || true
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload >/dev/null || true
     fi
-    # Known to systemd only; navidrome-nginx setup-tls --timer enables it.
+    # Enabled on first installation only; an administrator's disable is kept.
+    if deb-systemd-helper debian-installed navidrome.service || [ "$KEEP_DISABLED" = 1 ]; then
+        # (also when taking over a unit that was disabled: recorded, not enabled)
+        deb-systemd-helper update-state navidrome.service >/dev/null || true
+    else
+        deb-systemd-helper enable navidrome.service >/dev/null || true
+    fi
+    # The renewal timer is only known to systemd here; navidrome-nginx setup-tls --timer
+    # enables it.
     deb-systemd-helper update-state navidrome-tls-renew.timer >/dev/null || true
+    # Start or restart an enabled service, so an upgrade takes effect. A disabled one is
+    # never started.
+    if [ -d /run/systemd/system ] && deb-systemd-helper --quiet is-enabled navidrome.service; then
+        deb-systemd-invoke restart navidrome.service >/dev/null || true
+    fi
 fi
 
 if [ "$1" = configure ] && [ -z "$2" ]; then
-    echo "navidrome-nginx: the HTTPS site is off until you set it up: navidrome-nginx setup-tls --name <name> --ca <CA.pem> --ca-key <CA-key.pem>, or set SERVER_NAME and a certificate in /etc/navidrome-nginx/nginx.env and run navidrome-nginx enable" >&2
+    echo "navidrome: open http://<this machine>:4533/ and create the first (administrator) account; set MusicFolder in /etc/navidrome/navidrome.toml" >&2
 fi
 exit 0

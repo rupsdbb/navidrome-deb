@@ -1,5 +1,5 @@
-# Written by navidrome-nginx (navidrome-nginx package) from /usr/share/navidrome-nginx/nginx-site.conf.in
-# and /etc/navidrome-nginx/nginx.env. Changes here are overwritten: edit nginx.env, then run
+# Written by navidrome-nginx (navidrome package) from /usr/share/navidrome/nginx-site.conf.in
+# and /etc/navidrome/nginx.env. Changes here are overwritten: edit nginx.env, then run
 #   navidrome-nginx enable
 
 server {

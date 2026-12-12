@@ -2,6 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    deb-systemd-invoke stop navidrome-tls-renew.timer >/dev/null || true
+    deb-systemd-invoke stop navidrome.service navidrome-tls-renew.timer >/dev/null || true
 fi
 exit 0

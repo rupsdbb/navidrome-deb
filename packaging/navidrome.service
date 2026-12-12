@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Navidrome (navidrome package). Change Navidrome's settings in /etc/navidrome/navidrome.toml
+# or, as ND_* variables, in /etc/default/navidrome; change this unit only with a drop-in
+# (systemctl edit navidrome), as upgrades replace this file.
+[Unit]
+Description=Navidrome music server
+Documentation=man:navidrome(1) file:///usr/share/doc/navidrome/README.Debian
+# Address may be one of a network interface's addresses.
+After=network-online.target remote-fs.target
+Wants=network-online.target
+# A persistent failure stops after 10 attempts in 10 minutes and shows as failed. Once fixed:
+# systemctl reset-failed navidrome && systemctl start navidrome
+StartLimitIntervalSec=10min
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=navidrome
+Group=navidrome
+EnvironmentFile=-/etc/default/navidrome
+WorkingDirectory=/var/lib/navidrome
+ExecStart=/usr/bin/navidrome --configfile /etc/navidrome/navidrome.toml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+UMask=0027
+# Navidrome needs no privileges: its default port, 4533, is above 1024.
+CapabilityBoundingSet=
+
+# Sandbox. Everything is read-only except the data folder (database, cache, artwork); the
+# music library is only read. A DataFolder other than /var/lib/navidrome needs a drop-in that
+# makes it writable (see /usr/share/doc/navidrome/README.Debian):
+#   /etc/systemd/system/navidrome.service.d/data.conf
+#     [Unit]
+#     RequiresMountsFor=/srv/navidrome
+#     [Service]
+#     ReadWritePaths=/srv/navidrome
+# Music below /home is readable (ProtectHome=read-only).
+StateDirectory=navidrome
+StateDirectoryMode=0750
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+# No audio devices: the jukebox mode (playing on this machine's sound card) needs a drop-in
+# with PrivateDevices=no.
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+LockPersonality=yes
+# Not MemoryDenyWriteExecute: Navidrome compiles WebAssembly modules (its tag reader and
+# plugins) to machine code at run time.
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+PrivateIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

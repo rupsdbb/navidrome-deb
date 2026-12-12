@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [Unit]
 Description=Renew Navidrome's TLS certificate (navidrome-nginx renew)
-Documentation=man:navidrome-nginx(8) file:/usr/share/doc/navidrome-nginx/README.Debian
+Documentation=man:navidrome-nginx(8) file:/usr/share/doc/navidrome/README.Debian
 After=nginx.service
 # Only once setup-tls has issued a certificate.
-ConditionPathExists=/etc/navidrome-nginx/tls/renew.env
+ConditionPathExists=/etc/navidrome/tls/renew.env
 
 [Service]
 Type=oneshot
@@ -12,7 +12,7 @@ ExecStart=/usr/sbin/navidrome-nginx renew
 # Writes only the certificate and the nginx site; reads the CA key wherever it is (also
 # below /home, e.g. mkcert's CAROOT), and reloads nginx.
 ProtectSystem=strict
-ReadWritePaths=/etc/navidrome-nginx/tls /etc/nginx/sites-available /etc/nginx/sites-enabled
+ReadWritePaths=/etc/navidrome/tls /etc/nginx/sites-available /etc/nginx/sites-enabled
 ReadWritePaths=-/var/log/nginx -/var/lib/nginx -/run/nginx.pid
 ProtectHome=read-only
 PrivateTmp=yes

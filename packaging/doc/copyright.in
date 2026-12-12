@@ -1,12 +1,33 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: navidrome-nginx
-Comment: The nginx site and its tool for Navidrome (https://www.navidrome.org/).
- Navidrome itself is not part of this package; it comes from Navidrome's own
- Debian package. The manual page was generated from the tool's --help output.
+Upstream-Name: Navidrome
+Upstream-Contact: https://github.com/navidrome/navidrome
+Source: @RELEASE_URL@/
+Comment: The program is Navidrome's official release build (@TARBALL@),
+ unchanged. The release tarball matched both the release's checksums file
+ and GitHub's digest of it. Navidrome is a Go program: the modules it is built
+ from (listed in go.mod of the release source) are compiled in; their licences
+ are in the source repository. The manual page was generated from the
+ program's --help output.
 
-Files: *
+Files: usr/bin/navidrome usr/share/man/man1/navidrome.1.gz
+ usr/share/doc/navidrome/README.md.gz
+Copyright: Deluan Quintão and the Navidrome contributors
+License: GPL-3.0
+Comment: The release names no copyright holder or years; Navidrome is developed
+ by Deluan Quintão and its contributors (https://github.com/navidrome/navidrome).
+
+Files: usr/lib/systemd/* usr/sbin/* usr/share/navidrome/*
+ usr/share/man/man8/* usr/share/doc/navidrome/README.Debian
 Copyright: @COPYRIGHT_YEARS@ @MAINTAINER@
 License: GPL-3.0-or-later
+
+License: GPL-3.0
+ This program is free software: you can redistribute it and/or modify it under
+ the terms of the GNU General Public License version 3 as published by the Free
+ Software Foundation (the release's LICENSE).
+ .
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
 
 License: GPL-3.0-or-later
  This program is free software: you can redistribute it and/or modify it under

@@ -1,0 +1,89 @@
+Navidrome for Debian
+====================
+
+Navidrome @ND_VERSION@: the official release program (@TARBALL@), unchanged.
+
+The service
+-----------
+navidrome.service runs /usr/bin/navidrome as the navidrome system user, with no
+capabilities, in a sandbox that can write only /var/lib/navidrome. It is enabled and started
+on the first installation, restarted on upgrades while enabled, and never started again
+after "systemctl disable --now navidrome".
+
+  systemctl status navidrome
+  journalctl -fu navidrome
+
+Settings: /etc/navidrome/navidrome.toml, and ND_* variables in /etc/default/navidrome
+(which take precedence). Both are written once, on the first installation, and never
+changed by upgrades. Restart the service after a change.
+
+First start
+-----------
+Open http://<this machine>:4533/ and create the first account: it becomes the
+administrator. Until then anyone who reaches port 4533 can do this, so do it right after
+installing. Then set MusicFolder in /etc/navidrome/navidrome.toml to where your music is
+(default /var/lib/navidrome/music) and restart.
+
+Navidrome listens on every address of this machine by default. Behind the nginx HTTPS site
+below, Address = "127.0.0.1" in navidrome.toml keeps it off the network without TLS.
+
+Music and data elsewhere
+------------------------
+The music library is only read: a MusicFolder anywhere (also below /home) works as long as
+the navidrome user can read it. A DataFolder other than /var/lib/navidrome must also be
+made writable for the sandbox, with a drop-in (systemctl edit navidrome):
+
+  [Unit]
+  RequiresMountsFor=/srv/navidrome
+  [Service]
+  ReadWritePaths=/srv/navidrome
+
+The jukebox mode (playing on this machine's sound card) needs PrivateDevices=no in a
+drop-in.
+
+The HTTPS site (navidrome-nginx)
+--------------------------------
+/usr/sbin/navidrome-nginx writes /etc/nginx/sites-available/navidrome from
+/etc/navidrome/nginx.env and the template /usr/share/navidrome/nginx-site.conf.in. The site
+stays disabled until you set it up. With a certificate from a CA of your own (e.g. mkcert's
+rootCA.pem and rootCA-key.pem; every device that opens the site must trust that CA):
+
+  sudo navidrome-nginx setup-tls --name navidrome.example --ca rootCA.pem --ca-key rootCA-key.pem
+
+It issues a certificate for that name (397 days) into /etc/navidrome/tls, records the name
+as SERVER_NAME and enables the site. Add --timer to have navidrome-tls-renew.timer renew it
+30 days before it expires (the CA key must stay readable where it is); without it, run
+"sudo navidrome-nginx renew" yourself in time.
+
+With a certificate you already have: set SERVER_NAME, TLS_CERT and TLS_KEY in
+/etc/navidrome/nginx.env, then "sudo navidrome-nginx enable". Other settings there:
+LISTEN_HTTPS (default 443), LISTEN_HTTP (the redirect to HTTPS, default 80; empty: none),
+HSTS_MAX_AGE and MAX_BODY. Run "navidrome-nginx enable" again after every change.
+
+The site forwards to Navidrome's own address: Address and Port in navidrome.toml (defaults:
+every address, 4533), or ND_ADDRESS / ND_PORT in /etc/default/navidrome; an Address of
+every address becomes 127.0.0.1, and unix:/path forwards to that socket. Run
+"navidrome-nginx enable" again after changing them. Responses are not buffered: music
+(also transcoded music) and the web player's live updates (/api/events) reach the client as
+Navidrome sends them, and idle connections stay open for an hour.
+
+"enable" refuses, and leaves nginx as it was, when a setting is invalid, the certificate is
+missing, expired, not for SERVER_NAME or not matching its key, the site file was not
+written by this tool, or "nginx -t" rejects the result. "sudo navidrome-nginx status"
+shows the state.
+
+Upgrades from Navidrome's own .deb
+----------------------------------
+Navidrome's own package generates its unit in /etc/systemd/system. This package's unit is
+in /usr/lib/systemd/system; on the upgrade, the generated unit is removed (recognised by its
+generated lines only; a unit you wrote yourself is kept, and then overrides this one: remove
+it to use the package's). Whether the service was enabled is kept. navidrome.toml stays as
+it was.
+
+Removal
+-------
+"apt remove" stops the service and keeps settings and data. "apt purge" also removes
+/etc/navidrome (navidrome.toml, the nginx settings, certificates setup-tls issued),
+/etc/default/navidrome and the nginx site this package's tool wrote. The data folder
+(database: accounts, playlists, play counts), the music and the navidrome user are never
+removed.

@@ -1,9 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Make a stand-in "previous version" of Navidrome's package for tests/upgrade-test.sh when
-# only one release is accepted: the same package with the version 0.65.0 -> 0.65.0~older,
-# which dpkg and apt sort before it, so they see a real version change and run the upgrade
-# scripts. The program is the same, so it tests the upgrade path, not a change of binaries.
+# Make a stand-in "previous version" of the navidrome package for tests/upgrade-test.sh when
+# only one release is accepted: the same package with Debian revision 0 (0.65.0-1 ->
+# 0.65.0-0), which dpkg and apt sort before it, so they see a real version change and run the
+# upgrade scripts. The program is the same, so it tests the packaging's upgrade path, not a
+# change of binaries.
 #
 # Only the version in the control archive changes; the data archive is kept byte for byte,
 # so the files keep upstream's owners (e.g. /var/lib/navidrome belongs to navidrome).
@@ -12,7 +13,7 @@
 set -euo pipefail
 NEW=$(readlink -f "$1"); OUT=$2
 ver=$(dpkg-deb -f "$NEW" Version); arch=$(dpkg-deb -f "$NEW" Architecture)
-old=$ver~older
+old=${ver%-*}-0
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 (cd "$T" && ar x "$NEW")
 ctl=$(cd "$T" && ls control.tar*); data=$(cd "$T" && ls data.tar*)

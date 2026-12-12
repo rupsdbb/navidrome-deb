@@ -1,0 +1,8 @@
+# Environment of navidrome.service: Navidrome's settings as ND_* variables (each
+# configuration option, upper-cased, with ND_ in front), which take precedence over
+# /etc/navidrome/navidrome.toml. Written on the first installation of the navidrome package
+# and never changed by it afterwards. Restart the service after a change:
+#   systemctl restart navidrome
+#
+# Example:
+#   ND_LOGLEVEL=debug

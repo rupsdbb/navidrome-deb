@@ -1,39 +1,28 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Upstream packaging the kit depends on, compared with the copies last reviewed.
+# Upstream files the packaging depends on, compared with the copies last reviewed.
 #
-#   drift.sh snapshot <navidrome.deb> <reviewed-dir>   record it as reviewed
-#   drift.sh compare  <reviewed-dir> <navidrome.deb>   exit 1 (diff on stdout) if changed
+#   drift.sh snapshot <release-dir> <reviewed-dir>   record them as reviewed
+#   drift.sh compare  <reviewed-dir> <release-dir>   exit 1 (diff on stdout) if changed
 #
-# What is recorded from upstream's .deb (read, never installed or run):
-#   deb-control     its control file without the fields that change with every release or
-#                   architecture (Version, Architecture, Architecture-Variant, Installed-Size)
-#   deb-scripts     preinst, postinst, prerm, postrm: they create the navidrome user and,
-#                   through "navidrome service install", generate navidrome.service, which
-#                   navidrome-nginx and the README describe
-#   deb-conffiles   the files dpkg treats as configuration
-#   deb-files       the file list (paths, modes, owners)
-#   navidrome.toml  the configuration file it ships (navidrome-nginx reads Address and Port
-#                   from it)
+# release-dir: the unpacked release tarball.
+#   LICENSE         the licence (named in the package's copyright file)
+#   release-files   the tarball's file list (what the package picks from)
+#   help-output     "navidrome --help": the command line navidrome.service uses
+#                   (--configfile) and the options the README names
+# NAVIDROME_DEB_TEST_NO_RUN=1 (tests with stand-in programs only) records a placeholder
+# instead of running the program.
 set -euo pipefail
-gather() {  # deb out
-  local T; T=$(mktemp -d)
+gather() {  # release out
   mkdir -p "$2"
-  dpkg-deb -e "$1" "$T/control"
-  grep -vE '^(Version|Architecture|Architecture-Variant|Installed-Size):' "$T/control/control" > "$2/deb-control"
-  : > "$2/deb-scripts"
-  for s in preinst postinst prerm postrm; do
-    printf '===== %s\n' "$s" >> "$2/deb-scripts"
-    if [ -f "$T/control/$s" ]; then cat "$T/control/$s" >> "$2/deb-scripts"; else echo "(none)" >> "$2/deb-scripts"; fi
-  done
-  if [ -f "$T/control/conffiles" ]; then cp "$T/control/conffiles" "$2/deb-conffiles"; else : > "$2/deb-conffiles"; fi
-  dpkg-deb --fsys-tarfile "$1" | tar -tv --numeric-owner 2>/dev/null \
-    | awk '{ printf "%s %s", $1, $2; for (i = 6; i <= NF; i++) printf " %s", $i; print "" }' | LC_ALL=C sort -k3 > "$T/files"
-  # (the program's size changes with every release: not part of the comparison)
-  cp "$T/files" "$2/deb-files"
-  dpkg-deb --fsys-tarfile "$1" | tar -xO ./etc/navidrome/navidrome.toml > "$2/navidrome.toml" 2>/dev/null \
-    || echo "(no /etc/navidrome/navidrome.toml in the package)" > "$2/navidrome.toml"
-  rm -rf "$T"
+  cp "$1/LICENSE" "$2/LICENSE"
+  (cd "$1" && find . -mindepth 1 \( -type f -o -type l \) ! -name .done -printf '%P\n' | LC_ALL=C sort) > "$2/release-files"
+  if [ "${NAVIDROME_DEB_TEST_NO_RUN:-}" = 1 ]; then
+    echo "(not run: test with a stand-in program)" > "$2/help-output"
+  else
+    # (the usage line names the program as it was started: made path-independent)
+    { "$1/navidrome" --help 2>&1 || true; } | sed "s#$1/navidrome#navidrome#g" > "$2/help-output"
+  fi
 }
 case ${1:-} in
   snapshot) gather "$2" "$3" ;;
@@ -41,7 +30,7 @@ case ${1:-} in
     T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
     gather "$3" "$T"
     rc=0
-    for f in deb-control deb-scripts deb-conffiles deb-files navidrome.toml; do
+    for f in LICENSE release-files help-output; do
       diff -u --label "reviewed/$f" --label "release/$f" "$2/$f" "$T/$f" || rc=1
     done
     exit $rc ;;

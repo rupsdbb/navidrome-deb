@@ -4,29 +4,32 @@ set -e
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null || true
 fi
-site_is_ours() {
-    [ -f /etc/nginx/sites-available/navidrome ] &&
-        head -n 1 /etc/nginx/sites-available/navidrome | grep -qF '# Written by navidrome-nginx (navidrome-nginx package)'
-}
 case "$1" in
+    abort-install|abort-upgrade)
+        # (preinst set navidrome.toml aside to replace Navidrome's own .deb: put it back)
+        if [ -f /etc/navidrome/navidrome.toml.dpkg-upstream ] && [ ! -e /etc/navidrome/navidrome.toml ]; then
+            mv /etc/navidrome/navidrome.toml.dpkg-upstream /etc/navidrome/navidrome.toml
+        fi ;;
     remove)
-        deb-systemd-helper mask navidrome-tls-renew.timer >/dev/null || true
-        # The tool is gone: an enabled site stays as it is (nginx keeps serving it) until purge.
-        ;;
+        deb-systemd-helper mask navidrome.service >/dev/null || true
+        deb-systemd-helper mask navidrome-tls-renew.timer >/dev/null || true ;;
     purge)
+        deb-systemd-helper purge navidrome.service >/dev/null || true
+        deb-systemd-helper unmask navidrome.service >/dev/null || true
         deb-systemd-helper purge navidrome-tls-renew.timer >/dev/null || true
         deb-systemd-helper unmask navidrome-tls-renew.timer >/dev/null || true
         # setup-tls --timer enables it with systemctl (deb-systemd-helper only works under dpkg).
         rm -f /etc/systemd/system/timers.target.wants/navidrome-tls-renew.timer
         # Certificates made by navidrome-nginx setup-tls (never ones you put there yourself).
-        if [ -f /etc/navidrome-nginx/tls/.issued-by-navidrome-nginx ]; then
-            rm -f /etc/navidrome-nginx/tls/fullchain.pem /etc/navidrome-nginx/tls/privkey.pem \
-                /etc/navidrome-nginx/tls/renew.env /etc/navidrome-nginx/tls/.issued-by-navidrome-nginx \
-                /etc/navidrome-nginx/tls/.prev-cert /etc/navidrome-nginx/tls/.prev-key
-            rmdir /etc/navidrome-nginx/tls 2>/dev/null || true
+        if [ -f /etc/navidrome/tls/.issued-by-navidrome-nginx ]; then
+            rm -f /etc/navidrome/tls/fullchain.pem /etc/navidrome/tls/privkey.pem \
+                /etc/navidrome/tls/renew.env /etc/navidrome/tls/.issued-by-navidrome-nginx \
+                /etc/navidrome/tls/.prev-cert /etc/navidrome/tls/.prev-key
+            rmdir /etc/navidrome/tls 2>/dev/null || true
         fi
         # The nginx site, only if this package's tool wrote it.
-        if site_is_ours; then
+        if [ -f /etc/nginx/sites-available/navidrome ] &&
+            head -n 1 /etc/nginx/sites-available/navidrome | grep -qF '# Written by navidrome-nginx (navidrome package)'; then
             if [ -L /etc/nginx/sites-enabled/navidrome ]; then
                 rm -f /etc/nginx/sites-enabled/navidrome
                 if nginx -t >/dev/null 2>&1; then
@@ -35,7 +38,13 @@ case "$1" in
             fi
             rm -f /etc/nginx/sites-available/navidrome
         fi
-        rm -f /etc/navidrome-nginx/nginx.env
-        rmdir /etc/navidrome-nginx 2>/dev/null || true ;;
+        # The service's settings go on purge. Navidrome's database, cache and artwork (in the
+        # data folder), the music and the navidrome user are never removed: delete them
+        # yourself if you mean to.
+        rm -f /etc/navidrome/navidrome.toml /etc/navidrome/nginx.env /etc/default/navidrome
+        rmdir /etc/navidrome 2>/dev/null || true
+        if [ -d /var/lib/navidrome ]; then
+            echo "navidrome: /var/lib/navidrome (the database with accounts, playlists and play counts) was kept" >&2
+        fi ;;
 esac
 exit 0

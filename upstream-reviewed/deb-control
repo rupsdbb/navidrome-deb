@@ -1,8 +1,0 @@
-Package: navidrome
-Section: 
-Priority: optional
-Maintainer: Deluan Quintão <deluan at navidrome.org>
-Depends: ffmpeg
-Suggests: mpv
-Homepage: https://navidrome.org
-Description: 🎧☁ Your Personal Streaming Service

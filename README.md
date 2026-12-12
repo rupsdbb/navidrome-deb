@@ -3,48 +3,54 @@
 [![build](https://github.com/rupsdbb/navidrome-deb/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/rupsdbb/navidrome-deb/actions/workflows/build.yml)
 [![Navidrome](https://img.shields.io/badge/Navidrome-v0.65.0-green)](https://github.com/navidrome/navidrome/releases/tag/v0.65.0)
 
-Publish [Navidrome](https://www.navidrome.org/) in your own APT repository, with an nginx
-HTTPS site for it. Navidrome ships its own Debian package; this kit publishes **that package,
-unchanged**, after checking it against the release's checksums file and GitHub's own
-digests, and adds **navidrome-nginx**, a small package of its own for the HTTPS site.
+Build and publish a Debian package of [Navidrome](https://www.navidrome.org/) for your own APT
+repository. The package holds Navidrome's **official release program, unchanged**: every
+build checks the release tarball against the release's checksums file and GitHub's own
+digests before anything is packaged. The service is a proper Debian unit in
+`/usr/lib/systemd/system`, hardened, and the package includes an nginx HTTPS site for the
+web interface, the Subsonic API and the music streams.
 
 ```sh
 cp config.env.example config.env && $EDITOR config.env       # once: set MAINTAINER
 ./build-navidrome-deb.sh --check                             # preflight: newest release, checksums, review gate
-./build-navidrome-deb.sh                                     # fetch it (this machine's architecture), build navidrome-nginx
+./build-navidrome-deb.sh                                     # build the newest release (this machine's architecture)
 ./publish-navidrome-deb.sh --init --url file:///srv/apt/navidrome \
-    ~/navidrome-deb-build/out/navidrome_*.deb ~/navidrome-deb-build/out/navidrome-nginx_*_all.deb
+    ~/navidrome-deb-build/out/navidrome_*.deb                # first time: creates the repository
 sudo cp /srv/apt/navidrome/navidrome.sources /etc/apt/sources.list.d/   # this machine as a client
-sudo apt update && sudo apt install navidrome navidrome-nginx
+sudo apt update && sudo apt install --no-install-recommends navidrome
 ```
 
 Other machines use the repository over HTTP: see "Clients on other machines" below.
+`--no-install-recommends` matters on a server: Navidrome needs ffmpeg, and ffmpeg's
+libraries otherwise bring desktop packages (GTK, icon themes) along.
 
 | Package | Architecture | Contents |
 |---|---|---|
-| `navidrome` | amd64 / arm64 | Navidrome's own `.deb` from its GitHub release, unchanged: `/usr/bin/navidrome`, the configuration file `/etc/navidrome/navidrome.toml`, the `navidrome` user; its postinst generates and enables `navidrome.service` (`navidrome service install`). Depends on `ffmpeg` (transcoding). |
-| `navidrome-nginx` | all | `navidrome-nginx` (manages the site), the site template, its settings `/etc/navidrome-nginx/nginx.env`, certificate issuing from your own CA and an optional renewal timer (`navidrome-tls-renew.timer`), a manual page. The site is disabled until set up. |
+| `navidrome` | amd64 / arm64 (the build machine's) | `/usr/bin/navidrome` (the release program); `navidrome.service` (user `navidrome`, no capabilities, hardened); settings `/etc/navidrome/navidrome.toml` and `/etc/default/navidrome` (written once); data folder `/var/lib/navidrome`; `navidrome-nginx` and a disabled nginx HTTPS site, with certificate issuing from your own CA and an optional renewal timer; manual pages. Depends on `ffmpeg` (transcoding). |
 
-## Why Navidrome's own package
+## Why the release program, repackaged
 
-Navidrome publishes a `.deb` for each architecture with every release. Republishing exactly
-that file keeps it what Navidrome built and released, and anyone can compare it with the
-release (its SHA-256 is in `navidrome_checksums.txt`). This kit never rebuilds, edits,
-installs or runs it while building: it reads it and checks it. What the package does on a
-client (its user, its generated service, its default settings) is Navidrome's packaging;
-the kit records that packaging and stops when it changes (see "Review gate").
+Navidrome publishes a `.deb` of its own, but its packaging writes the service file into
+`/etc/systemd/system` at install time (the administrator's directory: dpkg does not own the
+file, and upgrades never update it), runs the service unhardened, and leaves a running
+Navidrome behind on removal. This kit takes the **program** from the release tarball,
+unchanged, and packages it the Debian way: the unit in `/usr/lib/systemd/system`, owned by
+dpkg and replaced on upgrades, a sandbox, settings files that upgrades never touch, and
+clean removal.
 
 Navidrome publishes no signatures, so the trust is in two agreeing hashes, both over HTTPS
 from GitHub: the release's checksums file and the digest GitHub computes for every release
-file.
+file. The program in `/usr/bin/navidrome` is byte for byte the one in the release tarball.
 
 ## Requirements
 
-- Debian 13 (trixie); clients on **amd64 or arm64**. Navidrome's package for either
-  architecture can be fetched on any machine (`--arch`), since nothing is compiled.
-- About 100 MB free per release and architecture in the workspace.
-- A user with working `sudo` (missing tools — `dpkg-dev`, `lintian`, `help2man`, `file`… —
-  are installed with `apt-get`; publishing writes with `sudo install`).
+- Debian 13 (trixie) on **amd64 or arm64**; build on each architecture you install on (or
+  let GitHub Actions build both: see below).
+- About 150 MB free per release in the workspace. A build takes about a minute plus the
+  download (~25 MB).
+- A user with working `sudo` (missing tools — `dpkg-dev`, `lintian`, `help2man`, `iproute2`,
+  `file`… — are installed with `apt-get`; publishing writes with `sudo install`).
+- Unprivileged user namespaces (`unshare -rn`): the smoke test runs Navidrome without network.
 - Network access to github.com and api.github.com (60 API requests an hour without a token:
   a build uses one or two).
 
@@ -52,9 +58,9 @@ file.
 
 | Setting | Meaning |
 |---|---|
-| `MAINTAINER` | name and address in navidrome-nginx's control file, changelog and copyright file (required) |
-| `DIST` | Debian release named in navidrome-nginx's changelog and indexed by the repository; empty: the build machine's |
-| `COPYRIGHT_YEARS` | year(s) for navidrome-nginx's copyright |
+| `MAINTAINER` | name and address in the package's control file, changelog and copyright file (required) |
+| `DIST` | Debian release named in the changelog and indexed by the repository; empty: the build machine's |
+| `COPYRIGHT_YEARS` | year(s) for the packaging files' copyright |
 | `RELEASES_API` | GitHub API URL of Navidrome's release list |
 | `DOWNLOAD_URL` | where release files are downloaded (`<DOWNLOAD_URL>/v<version>/<file>`) |
 | `WORKSPACE` | build workspace (default `~/navidrome-deb-build`; `NAVIDROME_DEB_WORKSPACE` or `--workspace` override it) |
@@ -63,72 +69,73 @@ file.
 
 ## build-navidrome-deb.sh
 
-`build-navidrome-deb.sh [VERSION] [--arch ARCH] [--check] [--accept-upstream] [--message TEXT]
-[--workspace DIR] [--no-lintian] [--clean] [--prune N]`
+`build-navidrome-deb.sh [VERSION] [--check] [--revision N] [--message TEXT] [--workspace DIR]
+[--no-lintian] [--clean] [--accept-upstream] [--prune N]`
 
 `VERSION` is a Navidrome release such as `0.65.0`; by default the newest stable release on
-GitHub. Pre-releases and drafts are never taken. `--arch` fetches the package of another
-architecture (default: this machine's).
+GitHub. Pre-releases and drafts are never taken.
 
 | What | From | Verified by |
 |---|---|---|
 | GitHub's digests of the release files | the API's release list (`RELEASES_API`) | the release must be a published, stable release |
 | `navidrome_checksums.txt` | `<DOWNLOAD_URL>/v<VERSION>/` (fetched on every build) | GitHub's digest of it |
-| `navidrome_<VERSION>_linux_<amd64\|arm64>.deb` | the same place | its line in the checksums file **and** GitHub's digest of it |
-| the package | — | reads back completely; package `navidrome`, version `VERSION`, the architecture asked for; `/usr/bin/navidrome` is an ELF program of that architecture |
+| `navidrome_<VERSION>_linux_<amd64\|arm64>.tar.gz` | the same place | its line in the checksums file **and** GitHub's digest of it |
 | the release | `upstream-reviewed/releases` | one line per accepted release with the SHA-256 of its checksums file; must match on every build |
 
 **Review gate.** A release not yet in `upstream-reviewed/releases` stops the build (exit 3)
-with the link to its release notes, and with a diff of its packaging against the reviewed
-snapshot if that changed. Read them, then `build-navidrome-deb.sh <version> --accept-upstream`
-and commit `upstream-reviewed/` (and `README.md`, whose release badge it updates when this is
-the newest release). A release whose checksums file changed after it was accepted is refused
-outright, also with `--accept-upstream`.
+with the link to its release notes, and with a diff against the reviewed snapshot when one
+of the upstream files the packaging depends on changed. Read them, then
+`build-navidrome-deb.sh <version> --accept-upstream` and commit `upstream-reviewed/` (and
+`README.md`, whose release badge it updates when this is the newest release). A release whose
+checksums file changed after it was accepted is refused outright, also with
+`--accept-upstream`. The snapshot, kept for the newest accepted release: the licence
+(`LICENSE`), the tarball's file list, and the program's command-line options (`navidrome
+--help`, which `navidrome.service` relies on); the newest accepted release must still match
+it on every build. Accepting an older release (a rollback target, the start of the upgrade
+test) records it in `releases` only.
 
-The snapshot (in `upstream-reviewed/`) is the packaging of the newest accepted release, as
-read from its `.deb`: the control fields (without version, architecture and size), the
-maintainer scripts, the conffiles, the file list and the shipped `navidrome.toml`. The
-newest accepted release must still match it on every build (exit 3 otherwise): the
-README, navidrome-nginx and the tests rely on what it does (the `navidrome` user, the
-generated `navidrome.service`, `/etc/navidrome/navidrome.toml`). Accepting an older release
-(a rollback target, the start of the upgrade test) records it in `releases` only.
+**Checks before packaging:** the program is an ELF program of this architecture and reports
+the expected version; its shared-library dependencies come from `dpkg-shlibdeps`;
+`systemd-analyze verify` of the units (shown, not fatal); `md5sums`; manual pages generated
+with help2man from `--help` (upstream ships none); **smoke test**: in a network namespace
+with only loopback the program starts as the unit starts it (`--configfile`, data and music
+folders of its own), serves its web interface, the first account is created through its API,
+a login gives a token, the Subsonic API answers a ping, the database has been written, and
+it stops cleanly on SIGTERM; Lintian with `-I --pedantic` (errors and warnings stop the
+build; info and pedantic tags are shown). Override: `initial-upload-closes-no-bugs` (a
+private package closes no Debian bug; reported as unused, at info level, after revision 1).
 
-**navidrome-nginx** is built in the same run: assembled from `packaging/`, a manual page
-generated with help2man from the tool's `--help`, `systemd-analyze verify` of its units
-(shown, not fatal), `md5sums`, and Lintian with `-I --pedantic` (errors and warnings stop
-the build; it has no overrides). It is a native package numbered `1.N`: the same number
-again when nothing that goes into it changed (packaging files, the build script's
-navidrome-nginx part, `MAINTAINER`, `DIST`, `COPYRIGHT_YEARS`), the next one otherwise, with a
-changelog entry (`--message` adds a bullet). Its state is in `state/nginx/` of the workspace:
-**keep `state/`**, or a rebuild starts again at 1.0 and the repository refuses the different
-file under a published name.
+**Output:** `out/navidrome_<version>-<rev>_<arch>.deb` with `.sha256` (written only after
+every check passed; the publish script requires it), `.buildinfo`, `.lintian` (the full
+Lintian report) and `.provenance.json`: the upstream release and URL, the SHA-256 of the
+checksums file, of the tarball and of the program, the kit commit that built it (`+dirty` if
+uncommitted changes went in), the full input fingerprint and the package's SHA-256.
 
-**Output** in `out/`:
-- `navidrome_<version>_<arch>.deb`: Navidrome's file, byte for byte, with `.sha256` (written
-  only after every check passed; the publish script requires it) and `.provenance.json`
-  (release, URL, the checksums file's SHA-256, the program's SHA-256, the checks, the kit
-  commit).
-- `navidrome-nginx_1.N_all.deb` with `.sha256`, `.buildinfo`, `.lintian` and
-  `.provenance.json` (kit commit, `+dirty` if uncommitted changes went in, and its input
-  fingerprint).
-
-**Reproducible:** every timestamp in navidrome-nginx comes from its changelog entry, so the
-same inputs give a byte-identical package. A new entry is dated from `SOURCE_DATE_EPOCH` when
-it is set (otherwise the current time): two builds of the same kit commit with the same
+**Reproducible:** every timestamp in the package comes from its changelog entry, so the same
+inputs give a byte-identical package. A new changelog entry is dated from `SOURCE_DATE_EPOCH`
+when it is set (otherwise the current time): two builds of the same kit commit with the same
 `SOURCE_DATE_EPOCH`, even in empty workspaces or on another machine, give the same `.deb`.
 
-**Pruning:** `--prune N` keeps, after a successful build, the N most recently fetched releases
-in the workspace (downloads in `cache/`, Navidrome's packages in `out/`) and the N newest
-navidrome-nginx versions in `out/`. The release watcher passes `--prune 2` unless given other
-build options. `state/` and `logs/` are never pruned.
+**Versions:** release `0.65.0` → `0.65.0-1`. Debian revision: 1 for a new release, the same
+again if nothing changed, +1 for a rebuild with different inputs (packaging, kit,
+`MAINTAINER`, `DIST`). Changelog and state per architecture in `state/<arch>/` of the
+workspace: **keep `state/`**, or a rebuild starts again at revision 1 and the repository
+refuses the different file under a published name. A workspace builds forward only: an older
+release than its last build needs another workspace (`--workspace`). Every version is newer
+than Navidrome's own package of the same release (`0.65.0-1` > `0.65.0`), so `apt upgrade`
+replaces that package (see "Coming from Navidrome's own .deb").
+
+**Pruning:** `--prune N` keeps, after a successful build, the N most recently built releases in
+the workspace (downloads in `cache/`, unpacked files in `build/`, their packages in `out/`) and
+deletes the rest. The release watcher passes `--prune 2` unless given other build options.
+`state/` and `logs/` are never pruned.
 
 ## publish-navidrome-deb.sh
 
 Adds checked `.deb` files to `/srv/apt/navidrome` (`--repo`), signs and verifies the indexes,
 never replaces a pool file with different content (unless `--replace`), and
-`--prune-pool N` keeps N versions per package and architecture (N ≥ 2, so the previous
-version stays for a rollback; old files go only after the new indexes are published).
-navidrome-nginx (architecture `all`) is listed for both architectures. `--init` creates the
+`--prune-pool N` keeps N versions per architecture (N ≥ 2, so the previous version stays for
+a rollback; old files go only after the new indexes are published). `--init` creates the
 layout and a signing key (recorded as `REPO_KEY`; back it up: see "Signing key" below) and
 puts `navidrome.sources` and the public key in the repository root. See
 `./publish-navidrome-deb.sh --help`.
@@ -187,20 +194,21 @@ curl -fsSL http://<host>/navidrome/navidrome-archive-keyring.gpg | sudo tee /etc
 ./build-navidrome-deb.sh 0.66.0                # stops for review: read the release notes
 ./build-navidrome-deb.sh 0.66.0 --accept-upstream
 git add upstream-reviewed README.md && git commit -m "Accept Navidrome 0.66.0"
-./build-navidrome-deb.sh 0.66.0 --arch arm64   # the other architecture, on the same machine
-./publish-navidrome-deb.sh --prune-pool 2 ~/navidrome-deb-build/out/navidrome_0.66.0_*.deb \
-    ~/navidrome-deb-build/out/navidrome-nginx_*_all.deb
+./publish-navidrome-deb.sh --prune-pool 2 ~/navidrome-deb-build/out/navidrome_0.66.0-1_*.deb
 ```
 
-Publishing a navidrome-nginx version that is already in the pool is a no-op.
+On the other architecture: sync the kit (with the committed `upstream-reviewed/`), build,
+copy the `.deb` and its `.sha256` to the repository host and publish them there. Revisions
+are counted per architecture, so one release may be `-3` on amd64 and `-1` on arm64; apt
+compares versions per architecture, so that is fine.
 
-`watch-navidrome-releases.sh` looks for a newer stable release, runs the build and never
+`watch-navidrome-releases.sh` looks for a newer stable release, builds it and never
 publishes; since every new release stops for review, its usual report is "stopped for
 review" with the command to run. A release is tried once (`--retry` to repeat), `--min-age
 HOURS` waits until a release has been seen that long (upstream sometimes follows a release
 with a fix within days), `--notify CMD` (or `WATCH_NOTIFY`) sends the report on, and options
 after `--` go to the build (default `--prune 2`). A daily systemd user timer is in
-`systemd/` (it expects the kit in `~/navidrome-deb`, and fetches a release once it is 3 days
+`systemd/` (it expects the kit in `~/navidrome-deb`, and builds a release once it is 3 days
 old: `--min-age 72`):
 
 ```sh
@@ -221,7 +229,7 @@ curl -fsSL http://<host>/navidrome/navidrome.sources | sudo tee /etc/apt/sources
 K=$(sed -n 's/^Signed-By: *//p' /etc/apt/sources.list.d/navidrome.sources)   # where apt expects the key
 sudo install -d "$(dirname "$K")"
 curl -fsSL "http://<host>/navidrome/$(basename "$K")" | sudo tee "$K" >/dev/null
-sudo apt update && sudo apt install navidrome navidrome-nginx
+sudo apt update && sudo apt install --no-install-recommends navidrome
 ```
 
 Fetch the key over a network you trust (or copy it out of band): plain HTTP does not
@@ -229,43 +237,45 @@ authenticate it.
 
 ## On the client
 
-**Navidrome** (its own package; what it does, as the tests check it):
+`apt install navidrome` creates the `navidrome` system user, `/etc/navidrome/navidrome.toml`,
+`/etc/default/navidrome` and the data folder `/var/lib/navidrome` (with an empty `music/`),
+and enables and starts `navidrome.service`. Then:
 
-- `apt install navidrome` creates the `navidrome` user, `/etc/navidrome/navidrome.toml`
-  (a conffile: `DataFolder = "/var/lib/navidrome"`, `MusicFolder = "/opt/navidrome/music"`)
-  and generates and enables `navidrome.service`, **without starting it**:
-  `sudo systemctl start navidrome`, then open `http://<machine>:4533/` and create the first
-  (administrator) account. Until then, anyone who reaches port 4533 can.
-- Navidrome listens on all addresses, port 4533, unless `Address` / `Port` in
-  `navidrome.toml` say otherwise; settings: `navidrome.toml`, or `ND_*` variables in
-  `/etc/sysconfig/navidrome` (the service's environment file). Restart after a change.
-- Upgrades stop and start the service (its package does this with `navidrome service stop`
-  and `start`). An edited `navidrome.toml` is kept; if a new release also changes it, dpkg
-  asks.
-- To remove it, **stop it first**: `sudo systemctl disable --now navidrome`, then
-  `sudo apt purge navidrome`. Its package deletes the service it generated but does not stop
-  a running Navidrome, which would otherwise keep running without a unit file. The library
-  database in `/var/lib/navidrome` and the music stay.
-
-**navidrome-nginx**:
-
-- `sudo navidrome-nginx setup-tls --name navidrome.example --ca rootCA.pem --ca-key
-  rootCA-key.pem [--timer]` issues a certificate from a CA your devices trust (e.g.
+- Open `http://<machine>:4533/` and create the first account: it becomes the administrator.
+  Until then anyone who reaches port 4533 can, so do it right away.
+- Set `MusicFolder` in `/etc/navidrome/navidrome.toml` to your music (default
+  `/var/lib/navidrome/music`) and restart. The library is only read: any folder the
+  `navidrome` user can read works, also below `/home`.
+- Navidrome listens on every address by default (upstream's choice). Behind the HTTPS site,
+  `Address = "127.0.0.1"` keeps it off the network without TLS.
+- Settings: `navidrome.toml`, or `ND_*` variables in `/etc/default/navidrome` (they take
+  precedence). Both are written once and never changed by upgrades (not conffiles).
+- A `DataFolder` elsewhere needs a `ReadWritePaths=` drop-in (`systemctl edit navidrome`); the
+  jukebox mode (this machine's sound card) needs `PrivateDevices=no`: see `README.Debian`.
+- HTTPS through nginx: `sudo navidrome-nginx setup-tls --name navidrome.example --ca rootCA.pem
+  --ca-key rootCA-key.pem [--timer]` issues a certificate from a CA your devices trust (e.g.
   mkcert's) and enables the site; or set `SERVER_NAME`, `TLS_CERT`, `TLS_KEY` in
-  `/etc/navidrome-nginx/nginx.env` and run `sudo navidrome-nginx enable`.
-- The site forwards to Navidrome's own address (`Address`/`Port` in `navidrome.toml`, or
-  `ND_ADDRESS`/`ND_PORT` in `/etc/sysconfig/navidrome`; all addresses become 127.0.0.1); run
-  `navidrome-nginx enable` again after changing them. With the site in place,
-  `Address = "127.0.0.1"` keeps Navidrome off the network without TLS.
-- Streams and the web player's live updates (`/api/events`) pass through unbuffered; idle
-  connections stay open for an hour.
-- `enable` refuses, and leaves nginx as it was, on invalid settings, a missing, expired or
-  mismatched certificate, a site file it did not write, or a configuration `nginx -t`
-  rejects. `navidrome-nginx status` shows the state.
-- `apt remove navidrome-nginx` leaves the site serving; `apt purge` disables and deletes the
-  site, the certificates `setup-tls` issued and `/etc/navidrome-nginx`.
+  `/etc/navidrome/nginx.env` and run `sudo navidrome-nginx enable`. The site forwards to
+  Navidrome's own address (from `navidrome.toml` or `/etc/default/navidrome`; run `enable`
+  again after changing it), unbuffered for streams and the web player's live updates, and
+  refuses invalid settings, wrong certificates and site files it did not write.
+- Upgrades restart an enabled service; `systemctl disable --now navidrome` is respected.
+- `apt remove` stops the service and keeps settings and data; `apt purge` also removes
+  `/etc/navidrome`, `/etc/default/navidrome` and the nginx site the tool wrote. The data
+  folder (database: accounts, playlists, play counts), the music and the `navidrome` user are
+  never removed by the package.
 
-Details: `man navidrome-nginx`, `/usr/share/doc/navidrome-nginx/README.Debian`.
+Details: `/usr/share/doc/navidrome/README.Debian`, `man navidrome`, `man navidrome-nginx`.
+
+## Coming from Navidrome's own .deb
+
+Installing this package over Navidrome's own (`apt upgrade`, as its version is newer) keeps
+`/etc/navidrome/navidrome.toml`, the `navidrome` user and the data folder, and removes the
+unit Navidrome's package generated in `/etc/systemd/system`: only when it is exactly that
+generated unit (a unit you wrote yourself is kept, and then overrides the package's: remove
+it). Whether the service was enabled is kept. Its default music folder,
+`/opt/navidrome/music`, stays as it is; `navidrome.toml` still names it unless you changed
+it. `tests/upgrade-test.sh` checks this migration.
 
 ## Rollback
 
@@ -274,56 +284,64 @@ apt list -a navidrome                         # versions the repository has
 sudo apt install navidrome=<previous version>
 ```
 
-A newer Navidrome may have migrated its database (`/var/lib/navidrome/navidrome.db`) in a
-way an older one does not understand: stop the service and copy the database before an
-upgrade you may want to undo.
+A newer Navidrome may have migrated its database in a way an older one does not understand:
+stop the service and copy `/var/lib/navidrome/navidrome.db` before an upgrade you may want to
+undo.
 
 ## GitHub Actions (amd64 and arm64)
 
-`.github/workflows/build.yml` runs the build on GitHub's native amd64 and arm64 runners,
-inside a `debian:trixie` container: the same `build-navidrome-deb.sh`, so the same checks
-(checksums, digests, package contents, review gate) and Lintian. Each architecture's packages
-are then tested on Debian 13: a container with systemd as PID 1
-(`tests/debian13-systemd.Dockerfile`) runs `tests/package-test.sh`, `tests/upgrade-test.sh`,
-`tests/publish-test.sh`, `tests/watch-test.sh` and `tests/download-test.sh`. It runs on pushes
-to `main`, on pull requests, and by hand (Actions → build → Run workflow, optionally with a
-version).
+`.github/workflows/build.yml` builds the package on GitHub's native amd64 and arm64 runners,
+inside a `debian:trixie` container, so arm64 is checked without arm64 hardware. It runs the
+same `build-navidrome-deb.sh`, so it does the same checks: checksums, review gate, smoke test
+and Lintian. Each package is then tested on Debian 13: on each runner a Debian 13 container
+with systemd as PID 1 (`tests/debian13-systemd.Dockerfile`) runs `tests/package-test.sh`,
+`tests/upgrade-test.sh` (from the previous build, and from Navidrome's own `.deb` of the same
+release), `tests/publish-test.sh`, `tests/watch-test.sh` and `tests/download-test.sh`. It
+runs on pushes to `main`, on pull requests, and by hand (Actions → build → Run workflow,
+optionally with a version).
 
-- navidrome-nginx is dated from the kit commit (`SOURCE_DATE_EPOCH`) and built a second time
-  in an empty workspace: the two `.deb` files must be identical.
-- It fetches the newest release in `upstream-reviewed/releases`, so commit an accepted
+- Builds are dated from the kit commit (`SOURCE_DATE_EPOCH`), and the newest release is built
+  a second time in an empty workspace: the two `.deb` files must be identical.
+- It builds the newest release in `upstream-reviewed/releases`, so commit an accepted
   release first; a release that is not accepted stops at the review gate there too.
-- The upgrade test starts from the accepted release before it, which the workflow fetches as
-  well. With only one release accepted it starts from the same package with the version
-  `<version>~older` (`tests/make-older.sh`), and the run says so in a notice.
+- The upgrade test starts from the accepted release before it, which the workflow builds as
+  well. With only one release accepted it starts from the same release repacked as revision
+  0 (`tests/make-older.sh`), and the run says so in a notice.
 - The release badge at the top must name the newest accepted release; the workflow fails
   otherwise.
-- The packages are kept as workflow artifacts for 14 days, for checking. Publish packages
-  from your own workspace: there navidrome-nginx's version follows your own builds.
+- The packages are kept as workflow artifacts for 14 days. They are for checking, not for
+  publishing: each run starts with an empty workspace, so its revision is always `-1` and its
+  changelog and maintainer differ from your own builds. Publish packages built with your own
+  workspace.
 
 ## Tests
 
-- `tests/download-test.sh`: the build's download checks, review gate, drift check and
-  outputs, offline (a local stand-in for GitHub and stand-in packages; no network).
+- `tests/download-test.sh`: the build's download checks, review gate, drift check and the
+  package it assembles, offline (a local stand-in for GitHub and stand-in release tarballs;
+  the stand-in program is never run).
 - `tests/watch-test.sh`: the release watcher and the release list, offline.
 - `tests/publish-test.sh`: the publish script against a throw-away repository and apt keyring
   (sudo; signs with `REPO_KEY`, so run `publish-navidrome-deb.sh --init` first): what it
   accepts and refuses, an architecture-`all` package, pruning, a publish stopped after each
   stage, and the signing key: backup, restore, refusal without the key, and extending an
   expiring key.
-- `tests/package-test.sh <navidrome.deb> <navidrome-nginx.deb>`: install, the generated
-  service, the first account, a library scan, streaming and transcoding, reinstall; the
-  site's refusals, HTTPS to the web interface and the Subsonic API, a stream and server-sent
-  events through nginx, HSTS, redirect, forwarding to the address from `navidrome.toml` and
-  from the environment file, a foreign site file, `setup-tls` and renewal; remove and purge.
-  **Test machine only**: needs port 4533 and 127.0.0.1:8443/8080 free.
-- `tests/upgrade-test.sh <old.deb> <new.deb> <navidrome-nginx.deb>`: an upgrade as a client
-  sees it, through a throw-away signed repository: account, library, an edit of
-  `navidrome.toml` and the HTTPS site survive, the service runs the new program, the old
-  version stays available. **Test machine only.**
+- `tests/package-test.sh <deb>`: install (the unit in `/usr/lib`, owned by dpkg, started; the
+  sandbox; settings written once), the first account, a library scan, streaming and
+  transcoding, reinstall while enabled and disabled; the HTTPS site (refusals, HTTPS to the
+  web interface and the Subsonic API, a stream and server-sent events through nginx, HSTS,
+  redirect, forwarding to the address from `navidrome.toml` and `/etc/default/navidrome`, a
+  foreign site file), `setup-tls` and renewal; remove and purge. **Test machine only**: needs
+  port 4533 and 127.0.0.1:8443/8080 free.
+- `tests/upgrade-test.sh <old.deb> <new.deb>`: an upgrade as a client sees it, through a
+  throw-away signed repository, from an older build or from Navidrome's own `.deb`
+  (`tests/fetch-upstream-deb.sh <version> <dir>` downloads and checks it): account, library,
+  an edit of `navidrome.toml`, a systemd drop-in and the HTTPS site survive, the service runs
+  the new program from the package's unit, the old version stays available. **Test machine
+  only.**
 - `tests/nd.sh`: the small Navidrome API client the tests use.
+- `tests/debian13-systemd.Dockerfile`: a Debian 13 test machine with systemd, for running the
+  tests above in a container (the workflow's; locally with docker or podman, see the file).
 
 ## Licence
 
-The kit and navidrome-nginx: GPL-3.0-or-later. Navidrome: GPL-3.0 (its package is
-republished unchanged).
+The kit: GPL-3.0-or-later. Navidrome: GPL-3.0 (see the package's `copyright` file).

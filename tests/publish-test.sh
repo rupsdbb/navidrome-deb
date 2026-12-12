@@ -93,13 +93,13 @@ t "publishing the same files again is a no-op" bash -c "[ $rc = 0 ] && grep -q '
 pub; rc=$?
 t "without packages: only re-signs" bash -c "[ $rc = 0 ] && gpgv --keyring '$K' '$R/dists/trixie/InRelease'"
 
-# navidrome-nginx is architecture all: one file, listed for both architectures
-NX=$(fake navidrome-nginx 1.0 all)
+# an architecture-all package: one file, listed for both architectures
+NX=$(fake navidrome-doc 1.0 all)
 pub "$NX"; rc=$?
-t "publish navidrome-nginx 1.0 (all)" bash -c "[ $rc = 0 ] && [ -f '$R/pool/main/n/navidrome-nginx_1.0_all.deb' ]"
-t "  listed in the amd64 and the arm64 index" bash -c "grep -q '^Package: navidrome-nginx' '$R/dists/trixie/main/binary-amd64/Packages' && grep -q '^Package: navidrome-nginx' '$R/dists/trixie/main/binary-arm64/Packages'"
-m=$(APT_TEST_ARCH=arm64 apt_read navidrome-nginx)
-t "  an arm64 client sees it" bash -c "echo '$m' | grep -qE '^ *navidrome-nginx +\\| +1.0 '"
+t "publish an architecture-all package" bash -c "[ $rc = 0 ] && [ -f '$R/pool/main/n/navidrome-doc_1.0_all.deb' ]"
+t "  listed in the amd64 and the arm64 index" bash -c "grep -q '^Package: navidrome-doc' '$R/dists/trixie/main/binary-amd64/Packages' && grep -q '^Package: navidrome-doc' '$R/dists/trixie/main/binary-arm64/Packages'"
+m=$(APT_TEST_ARCH=arm64 apt_read navidrome-doc)
+t "  an arm64 client sees it" bash -c "echo '$m' | grep -qE '^ *navidrome-doc +\\| +1.0 '"
 
 section "3. Refusals leave the repository unchanged"
 S0=$(state)
