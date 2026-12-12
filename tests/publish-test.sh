@@ -101,6 +101,21 @@ t "  listed in the amd64 and the arm64 index" bash -c "grep -q '^Package: navidr
 m=$(APT_TEST_ARCH=arm64 apt_read navidrome-doc)
 t "  an arm64 client sees it" bash -c "echo '$m' | grep -qE '^ *navidrome-doc +\\| +1.0 '"
 
+# Two plain clauses on the same package need one version meeting both: 1.5 would, 0.5 and 3
+# do not (each meets one).
+for v in 0.5 3; do fake navidrome-lib "$v" all >/dev/null; done
+d=$T/b/navidrome-app; rm -rf "$d"; mkdir -p "$d/DEBIAN" "$d/usr/share/doc/navidrome-app"
+printf 'Package: navidrome-app\nVersion: 1.0\nArchitecture: all\nMaintainer: Test <test@example.invalid>\nDepends: navidrome-lib (>= 1), navidrome-lib (<< 2)\nDescription: range test\n test package\n' > "$d/DEBIAN/control"
+dpkg-deb --root-owner-group -b "$d" "$T/debs/navidrome-app_1.0_all.deb" >/dev/null
+(cd "$T/debs" && sha256sum navidrome-app_1.0_all.deb > navidrome-app_1.0_all.deb.sha256)
+S1=$(state)
+pub "$T/debs/navidrome-lib_0.5_all.deb" "$T/debs/navidrome-lib_3_all.deb" "$T/debs/navidrome-app_1.0_all.deb"; rc=$?
+S2=$(state)
+t "a dependency range no single version meets is refused (0.5 and 3 for >= 1, << 2), repository unchanged" bash -c "[ $rc != 0 ] && grep -q 'satisfies all of it' '$OUT' && [ \"\$0\" = \"\$1\" ]" "$S1" "$S2"
+fake navidrome-lib 1.5 all >/dev/null
+pub "$T/debs/navidrome-lib_1.5_all.deb" "$T/debs/navidrome-lib_0.5_all.deb" "$T/debs/navidrome-lib_3_all.deb" "$T/debs/navidrome-app_1.0_all.deb"; rc=$?
+t "  and accepted once a version in the range (1.5) is there" [ "$rc" = 0 ]
+
 section "3. Refusals leave the repository unchanged"
 S0=$(state)
 refused() {  # what grep-pattern publish-args...

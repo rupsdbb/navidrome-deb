@@ -123,7 +123,7 @@ timeout 8 curl -sS -N -k --resolve nd.test:8443:127.0.0.1 -H "x-nd-authorization
   "https://nd.test:8443/api/events?jwt=$TOKEN" > "$T/events" 2>/dev/null
 t "HTTPS: server-sent events arrive while the stream stays open" grep -q '^event:\|^data:\|^:' "$T/events"
 t "HSTS header sent" bash -c "curl -sS -k -D - -o /dev/null --resolve nd.test:8443:127.0.0.1 https://nd.test:8443/app/ | grep -qi '^strict-transport-security: max-age=31536000'"
-t "HTTP redirects to HTTPS" bash -c "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --resolve nd.test:8080:127.0.0.1 http://nd.test:8080/x | grep -qx '301 https://nd.test/x'"
+t "HTTP redirects to HTTPS, on the HTTPS server's port" bash -c "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --resolve nd.test:8080:127.0.0.1 http://nd.test:8080/x | grep -qx '301 https://nd.test:8443/x'"
 
 # Navidrome's address from navidrome.toml, then from the service's environment file
 sudo sed -i '/^Address\|^Port/d' $TOML; printf 'Address = "127.0.0.1"\nPort = 4600\n' | sudo tee -a $TOML >/dev/null
@@ -195,6 +195,7 @@ t "remove stops the service and the renewal timer" bash -c "! systemctl is-activ
 t "remove keeps settings, data and the site file" bash -c "test -f $TOML && test -f /etc/default/navidrome && sudo test -f /var/lib/navidrome/navidrome.db && test -f /etc/nginx/sites-available/navidrome"
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$DEB" >/dev/null 2>&1
 t "reinstall after remove: the service runs again and the site serves it" bash -c "systemctl is-active --quiet navidrome && for _ in \$(seq 30); do ${cc[*]} https://music.nd.test:8443/app/ && exit 0; sleep 1; done; exit 1"
+t "  neither the service nor the renewal timer is left masked (remove masks them)" bash -c "[ \"\$(systemctl is-enabled navidrome)\" = enabled ] && [ \"\$(systemctl is-enabled navidrome-tls-renew.timer)\" = enabled ]"
 sudo apt-get purge -y navidrome > "$T/purge.log" 2>&1
 t "purge removes the nginx site and its link" bash -c "! test -e /etc/nginx/sites-available/navidrome && ! test -L /etc/nginx/sites-enabled/navidrome"
 t "purge removes /etc/navidrome (settings, issued certificate) and /etc/default/navidrome" bash -c "! test -e /etc/navidrome && ! test -e /etc/default/navidrome"

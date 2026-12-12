@@ -62,6 +62,7 @@ rel v1.0.2; echo fail > "$T/result"
 ok "$(W -- --no-lintian)" 1 "failed build reported"
 ok "$(sed -n 3p "$T/calls")" "1.0.2 --no-lintian" "build options after -- replace the default"
 ok "$(W -- --accept-upstream)" 2 "--accept-upstream refused for unattended builds"
+ok "$(W -- --revision 2)" 2 "--revision refused for unattended builds"
 rel v1.0.10
 ok "$(W --check)" 4 "1.0.10 is found"
 grep -q 'release: 1.0.10 ' "$T/out"; ok $? 0 "  and it is newer than 1.0.2 (numeric, not text order)"

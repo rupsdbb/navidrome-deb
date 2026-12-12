@@ -3,7 +3,7 @@
 # publishes. A systemd *user* unit for the account that builds; see the README ("Releasing a
 # new version"). Edit the path if the kit is not in ~/navidrome-deb.
 [Unit]
-Description=Fetch and check new Navidrome releases, build navidrome-nginx (no publishing)
+Description=Build new Navidrome releases as Debian packages (no publishing)
 # No network ordering: a user instance has no network-online.target, and the daily timer
 # runs long after boot. A run without network fails at the release lookup, records nothing and
 # is repeated by the next run.

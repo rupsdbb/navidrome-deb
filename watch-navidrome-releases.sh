@@ -60,7 +60,7 @@ done
 [[ $MIN_AGE =~ ^[0-9]+$ ]] || { echo "--min-age takes a number of hours" >&2; exit 2; }
 for a in "${BUILD_ARGS[@]}"; do
   case $a in
-    --clean|--accept-upstream|--check)
+    --revision|--clean|--accept-upstream|--check)
       echo "$a is not for unattended builds: run build-navidrome-deb.sh yourself for that" >&2; exit 2 ;;
     # The watcher's lock and state live in the workspace it builds in: it must be the same one.
     --workspace|--workspace=*)

@@ -305,6 +305,9 @@ bad = False
 for name, versions in sorted(pkgs.items()):
     top = newest(versions)
     for field in ("Depends", "Recommends"):
+        # Plain clauses on the same package ("foo (>= 1), foo (<< 2)") must be met by one
+        # version together, so they are collected per package and checked at the end.
+        plain = {}
         for clause in top.get(field, "").split(","):
             # "a | b": either alternative is enough. An alternative from outside this
             # repository (e.g. Debian's) cannot be judged here, so it counts as available.
@@ -316,6 +319,9 @@ for name, versions in sorted(pkgs.items()):
                 alts.append(m.groups())
             if not alts or any(dep not in pkgs for dep, _, _ in alts):
                 continue
+            if len(alts) == 1:
+                plain.setdefault(alts[0][0], []).append(alts[0][1:])
+                continue
             if any(any(op is None or dpkg(p["Version"], OPS[op], v) for p in pkgs[dep]) for dep, op, v in alts):
                 continue
             bad = True
@@ -324,6 +330,15 @@ for name, versions in sorted(pkgs.items()):
             print(f"ERROR: {sys.argv[2]}: {name} {top['Version']} {field.lower()} {want}, "
                   f"but this repository would only have {have}. Publish a matching package "
                   f"too (or keep it: a larger --prune-pool).", file=sys.stderr)
+        for dep, cons in sorted(plain.items()):
+            if any(all(op is None or dpkg(p["Version"], OPS[op], v) for op, v in cons) for p in pkgs[dep]):
+                continue
+            bad = True
+            want = ", ".join(f"{dep}" + (f" ({op} {v})" if op else "") for op, v in cons)
+            have = ", ".join(sorted(p["Version"] for p in pkgs[dep]))
+            print(f"ERROR: {sys.argv[2]}: {name} {top['Version']} {field.lower()} {want}, "
+                  f"but no version of {dep} this repository would have ({have}) satisfies all of it. "
+                  f"Publish a matching package too (or keep it: a larger --prune-pool).", file=sys.stderr)
 sys.exit(1 if bad else 0)
 PYEOF
 done

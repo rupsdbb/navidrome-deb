@@ -29,6 +29,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: lint (bash -n, shellcheck)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null
+          files=(*.sh lib/*.sh tests/*.sh packaging/navidrome-nginx packaging/DEBIAN/*)
+          for f in "${files[@]}"; do bash -n "$f"; done
+          shellcheck --version | head -2
+          shellcheck -x -S error "${files[@]}"
+
   build:
     name: build (${{ matrix.arch }})
     strategy:
