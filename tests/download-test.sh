@@ -97,6 +97,11 @@ t "a packaging change makes revision 2, with a new changelog entry" bash -c "[ $
 rc=$(B 0.1.0 --message "extra note")
 t "--message without a change is refused" bash -c "[ $rc != 0 ] && grep -q 'nothing changed since' '$T/out'"
 
+# state of an older layout of the kit (no Debian revision) is ignored, not taken for a build
+W2=$T/ws-layout; mkdir -p "$W2/state/$ARCH"; printf 'LAST_UPSTREAM=0.1.0\nLAST_RELEASE=0.1.0\n' > "$W2/state/$ARCH/last.env"
+rc=$(B 0.1.0 --workspace "$W2")
+t "state from an older kit layout is ignored: a clean initial entry, no dpkg error" bash -c "[ $rc = 0 ] && grep -q 'older layout of this kit' '$T/out' && ! grep -q 'bad syntax' '$T/out' && dpkg-deb --fsys-tarfile '$W2/out/navidrome_0.1.0-1_$ARCH.deb' | tar -xO ./usr/share/doc/navidrome/changelog.Debian.gz | zcat | grep -q 'Initial package'"
+
 echo "--- checksums and GitHub's digests"
 release 0.1.0 sums-digest-wrong
 rc=$(B 0.1.0); t "a checksums file that does not match GitHub's digest is refused" bash -c "[ $rc != 0 ] && grep -q 'navidrome_checksums.txt .* does not match GitHub' '$T/out'"

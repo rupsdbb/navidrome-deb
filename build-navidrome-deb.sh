@@ -268,6 +268,13 @@ FPR=$( { echo "$VERSION $DEB_ARCH $DIST $WANT $SUMS_SHA $SHLIBS"
 LAST_UPSTREAM=""; LAST_REVISION=""; LAST_FPR=""
 # shellcheck source=/dev/null
 [ -f "$STATE/last.env" ] && . "$STATE/last.env"
+# State without a Debian revision comes from an older layout of this kit (it published
+# Navidrome's own .deb): not a build of this package, so this one starts afresh.
+if [ -n "$LAST_UPSTREAM" ] && [ -z "$LAST_REVISION" ]; then
+  echo "note: $STATE/last.env is from an older layout of this kit (no Debian revision): ignored; this build starts the changelog afresh"
+  LAST_UPSTREAM=""; LAST_FPR=""
+  rm -f "$STATE/changelog"
+fi
 if [ -n "$REVISION" ]; then :
 elif [ -z "$LAST_UPSTREAM" ] || [ "$VERSION" != "$LAST_UPSTREAM" ]; then REVISION=1
 elif [ "$FPR" = "$LAST_FPR" ]; then REVISION=$LAST_REVISION
