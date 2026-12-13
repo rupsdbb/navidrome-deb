@@ -259,6 +259,17 @@ and enables and starts `navidrome.service`. Then:
   Navidrome's own address (from `navidrome.toml` or `/etc/default/navidrome`; run `enable`
   again after changing it), unbuffered for streams and the web player's live updates, and
   refuses invalid settings, wrong certificates and site files it did not write.
+- Better: keep your root CA key off the server. Make an intermediate CA for it (signed by your
+  root, `pathlen:0`) and give that to `setup-tls --ca` / `--ca-key`, with the root certificate
+  as `--root` (required; each new certificate is checked up to it as devices check it, before
+  anything changes; `--chain` adds certificates between the two). mkcert's root can't do
+  this: it is made with `pathlen:0`, so devices reject anything below an intermediate of it
+  (`setup-tls` refuses). A stolen server then gives away only the intermediate.
+- Each issued pair goes into its own directory under `/etc/navidrome/tls/versions/`, taken
+  into use by switching one `current` symlink: a crash never pairs a new key with an old
+  certificate, a pair nginx rejects is switched back, only the pair in use is kept, and the
+  timer and a manual run never interleave (lock). Pairs from older package versions are
+  moved into this layout by the next `renew` or `setup-tls`.
 - Upgrades restart an enabled service; `systemctl disable --now navidrome` is respected.
 - `apt remove` stops the service and keeps settings and data; `apt purge` also removes
   `/etc/navidrome`, `/etc/default/navidrome` and the nginx site the tool wrote. The data
@@ -330,7 +341,11 @@ optionally with a version).
   transcoding, reinstall while enabled and disabled; the HTTPS site (refusals, HTTPS to the
   web interface and the Subsonic API, a stream and server-sent events through nginx, HSTS,
   redirect, forwarding to the address from `navidrome.toml` and `/etc/default/navidrome`, a
-  foreign site file), `setup-tls` and renewal; remove and purge. **Test machine only**: needs
+  foreign site file), `setup-tls` and renewal (with a throw-away CA, also from intermediates
+  one and two levels deep with the root key away; refusing a missing or wrong `--root` and a
+  `pathlen:0` root as mkcert makes), renewal failures that must keep the pair in use (wrong
+  CA key, nginx rejecting the site, a concurrent run, an interrupted run), the move from the
+  older flat layout, `enable` without openssl; remove and purge. **Test machine only**: needs
   port 4533 and 127.0.0.1:8443/8080 free.
 - `tests/upgrade-test.sh <old.deb> <new.deb>`: an upgrade as a client sees it, through a
   throw-away signed repository, from an older build or from Navidrome's own `.deb`

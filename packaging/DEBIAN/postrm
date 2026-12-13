@@ -23,8 +23,10 @@ case "$1" in
         # Certificates made by navidrome-nginx setup-tls (never ones you put there yourself).
         if [ -f /etc/navidrome/tls/.issued-by-navidrome-nginx ]; then
             rm -f /etc/navidrome/tls/fullchain.pem /etc/navidrome/tls/privkey.pem \
-                /etc/navidrome/tls/renew.env /etc/navidrome/tls/.issued-by-navidrome-nginx \
-                /etc/navidrome/tls/.prev-cert /etc/navidrome/tls/.prev-key
+                /etc/navidrome/tls/current /etc/navidrome/tls/renew.env \
+                /etc/navidrome/tls/.issued-by-navidrome-nginx /etc/navidrome/tls/.lock \
+                /etc/navidrome/tls/.prev-cert /etc/navidrome/tls/.prev-key /etc/navidrome/tls/*.tmp
+            rm -rf /etc/navidrome/tls/versions
             rmdir /etc/navidrome/tls 2>/dev/null || true
         fi
         # The nginx site, only if this package's tool wrote it.
